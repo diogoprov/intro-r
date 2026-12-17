@@ -355,6 +355,21 @@ anuros %>%
             ctmax_dp  = round(sd(ctmax,   na.rm = TRUE), 2))
 ```
 
+## O mesmo, em cubos {.smaller .nostretch}
+
+![](img/a04-isotib-split-apply-combine.png){width=80% fig-align="center"}
+
+. . .
+
+Cada cubo é uma célula; a cor é a serra. `group_by()` **não muda nenhum
+valor**, só separa as linhas. `summarise()` devolve **uma linha por grupo**
+— e `ctmin`, que não foi resumida, some.
+
+::: {.citacao}
+Pacote [`isotib`](https://github.com/kjhealy/isotib) (Kieran Healy). Todos
+os verbos, em cubos: [Vendo o `dplyr` trabalhar](../aula-04-tidyverse/diagramas-isotib.html).
+:::
+
 ## Prática 1 · 25 min {.smaller .pratica}
 
 ::: {.columns}
