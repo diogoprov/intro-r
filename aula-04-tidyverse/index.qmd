@@ -27,6 +27,15 @@ imprima pelo navegador escolhendo "Salvar como PDF".*
   tipos, recalcular as variáveis derivadas, agrupar e resumir. O arquivo
   que sai daqui alimenta as aulas 05 e 06.*
 
+## Vendo os verbos em desenho
+
+- {{< fa solid cubes >}} **[Diagramas com `isotib`](diagramas-isotib.html)**  
+  *Os mesmos passos do script — `select()`, `filter()`, `arrange()`,
+  `mutate()`, `group_by()` + `summarise()`, `count()` — desenhados como
+  tabelas de cubos, com oito sapos-cururus da nossa planilha. Bom para
+  abrir na hora em que o `summarise()` "come" as colunas ou o
+  `.groups` deixa de fazer sentido.*
+
 ## Dados utilizados
 
 - [{{< fa solid file-csv >}} `anuros_altitude.csv`](../dados/anuros_altitude.csv)
@@ -62,6 +71,7 @@ swirl faz as perguntas e confere cada resposta.
 - [O que é o tidyverse (em português)](https://livro.curso-r.com/7-1-o-tidyverse.html)
 - [Wickham et al. — *R for Data Science* (cap. tidyverse)](https://r4ds.hadley.nz/data-transform.html)
 - [Tidyverse Style Guide](https://style.tidyverse.org/)
+- [Pacote `isotib` (Kieran Healy) — código e documentação](https://github.com/kjhealy/isotib)
 
 ---
 

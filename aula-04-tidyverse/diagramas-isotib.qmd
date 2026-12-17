@@ -1,0 +1,456 @@
+---
+title: "Vendo o `dplyr` trabalhar"
+subtitle: "Aula 04 · Diagramas de tabelas com o pacote `isotib`"
+lang: pt
+format:
+  html:
+    toc: true
+    toc-title: "Sumário"
+    theme: cosmo
+execute:
+  warning: false
+  message: false
+knitr:
+  opts_chunk:
+    fig-width: 5
+    dpi: 150
+---
+
+Os verbos do `dplyr` são fáceis de digitar e difíceis de *visualizar*. O que
+`filter()` faz com as linhas? Para onde vão as colunas depois de um
+`summarise()`? Por que um `group_by()` "invisível" muda o resultado da linha
+seguinte?
+
+O pacote [`isotib`](https://github.com/kjhealy/isotib), de Kieran Healy,
+desenha uma tabela como um bloco de cubos: **cada célula é um cubo**, as
+linhas e colunas podem ser separadas em grupos por cor e por espaço, e cada
+função `iso_*()` aplica o verbo correspondente do `dplyr` ou do `tidyr` e
+mostra o resultado. Aqui ele é usado para refazer, em desenho, o caminho do
+[`aula-04.R`](aula-04.R) com os nossos dados de anuros.
+
+::: {.callout-note}
+## Os cubos não mostram valores
+
+O desenho mostra a **forma** da tabela — quantas linhas, quantas colunas,
+quem pertence a qual grupo, onde há `NA`. Os números ficam no console. A
+ideia é ter as duas coisas lado a lado: o desenho para entender o que o
+verbo faz, o console para conferir o que ele devolveu.
+:::
+
+## Instalação
+
+O `isotib` ainda não está no CRAN. Instale a versão de desenvolvimento a
+partir do GitHub:
+
+```{r}
+#| eval: false
+# install.packages("pak")
+pak::pak("kjhealy/isotib")
+```
+
+```{r}
+#| label: setup
+library(isotib)
+library(dplyr)
+```
+
+## Um pedaço da tabela
+
+Os desenhos funcionam bem com **poucas linhas e poucas colunas**: 225 × 26
+cubos seria um muro. Por isso partimos de uma amostra de oito sapos-cururus
+(*Rhinella icterica*), quatro de cada serra, e de cinco colunas.
+
+```{r}
+anuros <- read.csv(here::here("dados", "anuros_altitude.csv")) |>
+  rename(
+    especie  = Species,
+    sexo     = Sex,
+    serra    = Mountain_Range,
+    altitude = Altitude_m,
+    ctmin    = CTmin,
+    ctmax    = CTmax
+  ) |>
+  # nomes curtos para caberem nos rótulos do desenho
+  mutate(serra = if_else(serra == "Serra do Mar", "Mar", "Mantiqueira"))
+
+set.seed(3)
+amostra <- anuros |>
+  filter(especie == "Rhinella icterica") |>
+  slice_sample(n = 4, by = serra) |>
+  select(serra, altitude, sexo, ctmin, ctmax) |>
+  slice_sample(n = 8)        # embaralha as linhas
+
+amostra
+```
+
+```{r}
+#| include: false
+# O texto abaixo descreve ESTA amostra (1 NA em ctmax, 2 em sexo, 3 linhas
+# com algum NA). Se o sorteio mudar, o render quebra aqui em vez de a página
+# passar a contar uma história que os desenhos não mostram.
+stopifnot(
+  sum(is.na(amostra$ctmax)) == 1,
+  sum(is.na(amostra$sexo)) == 2,
+  sum(!complete.cases(amostra)) == 3
+)
+```
+
+Agora a mesma tabela, como cubos:
+
+```{r}
+#| out-width: "45%"
+amostra |>
+  isotib() |>
+  iso_labels()
+```
+
+Oito linhas, cinco colunas. `isotib()` transforma o data frame num objeto
+que **descreve** o desenho; nada é desenhado até o objeto ser impresso.
+`iso_labels()` acrescenta os nomes das linhas e das colunas.
+
+## Cor para acompanhar as linhas
+
+Antes de mexer na tabela, vamos marcar duas coisas: a serra de cada
+indivíduo (cor na coluna `serra`) e as células com `NA` (em vermelho). Um
+número de identificação em cada linha permite seguir um indivíduo de um
+painel para o outro.
+
+```{r}
+#| out-width: "45%"
+cores_serra <- c(Mar = "#BFE3FF", Mantiqueira = "#D9F2C2")
+
+tab <- amostra |>
+  mutate(id = row_number()) |>
+  isotib() |>
+  iso_colour(by = serra, fill = cores_serra, cols = serra) |>
+  iso_highlight(where = is.na, fill = "#F2A0A0") |>
+  iso_labels(rows = id)
+
+tab
+```
+
+Os `NA` de `sexo` são os da aula: sexar anuro nem sempre é possível. O
+`NA` em `ctmax` é de um animal que não completou o ensaio. São justamente
+esses dois tipos de ausência que o `aula-04.R` conta com
+`filter(is.na(sexo))` e `sum(is.na(ctmax))`.
+
+## `select()`: escolher colunas
+
+```{r}
+#| fig-width: 7
+iso_compose(
+  tab,
+  iso_select(tab, serra, ctmin, ctmax),
+  labels = "select(serra, ctmin, ctmax)"
+)
+```
+
+As linhas não mudam. Só as colunas escolhidas sobrevivem, na ordem pedida.
+
+## `filter()`: escolher linhas
+
+`.dropped = "ghost"` deixa as linhas removidas no lugar, como cubos
+apagados, para que se veja **quem** saiu.
+
+```{r}
+#| fig-width: 7
+iso_compose(
+  tab,
+  iso_filter(tab, !is.na(ctmax), .dropped = "ghost"),
+  labels = "filter(!is.na(ctmax))"
+)
+```
+
+Repare no que **não** saiu: os indivíduos com `NA` em `sexo` continuam lá.
+`filter(!is.na(ctmax))` olha uma coluna só. Já `na.omit()` (ou
+`tidyr::drop_na()` sem argumentos) derruba a linha se houver `NA` em
+*qualquer* coluna — o que aqui custaria três dos oito animais.
+
+## `arrange()`: reordenar linhas
+
+```{r}
+#| fig-width: 7
+iso_compose(
+  tab,
+  iso_arrange(tab, serra, altitude),
+  labels = "arrange(serra, altitude)"
+)
+```
+
+Cada linha leva a sua cor e o seu número para a nova posição. Nenhum valor
+muda; só a ordem.
+
+## `mutate()`: criar ou recalcular colunas
+
+No `aula-04.R` recalculamos a amplitude térmica em vez de confiar na coluna
+que veio pronta. Em cubos:
+
+```{r}
+#| fig-width: 7
+iso_compose(
+  tab,
+  iso_mutate(tab, amplitude = ctmax - ctmin),
+  labels = "mutate(amplitude =\n  ctmax - ctmin)"
+)
+```
+
+A coluna nova aparece em destaque. O número de linhas não muda: `mutate()`
+devolve **um valor por linha**. E o `NA` de `ctmax` se propaga para
+`amplitude` — por isso as duas colunas têm os mesmos 35 faltantes no
+conjunto completo.
+
+## A sequência inteira
+
+Os passos se encadeiam como no script:
+
+```{r}
+#| fig-width: 10
+#| column: page
+sem_na  <- iso_filter(tab, !is.na(ctmax))
+ordenado <- iso_arrange(sem_na, serra, altitude)
+
+iso_compose(
+  tab,
+  sem_na,
+  ordenado,
+  iso_mutate(ordenado, amplitude = ctmax - ctmin),
+  labels = c("filter()", "arrange()", "mutate()")
+)
+```
+
+## split-apply-combine: `group_by()` + `summarise()`
+
+Este é o desenho que mais ajuda. `group_by()` **separa** a tabela em
+pedaços; `summarise()` **aplica** a função a cada pedaço e **junta** o
+resultado, uma linha por grupo.
+
+```{r}
+#| label: groupby
+#| fig-width: 7
+por_serra <- amostra |>
+  isotib() |>
+  iso_rows(by = serra, fill = cores_serra, cols = serra) |>
+  iso_labels(rows = FALSE)
+
+iso_compose(
+  por_serra,
+  iso_summarize(
+    por_serra,
+    n = n(),
+    ctmax_med = mean(ctmax, na.rm = TRUE)
+  ),
+  labels = "summarise()"
+)
+```
+
+Oito linhas viraram duas. As colunas que não entraram no `summarise()`
+(`altitude`, `sexo`, `ctmin`) **desaparecem**: não há como resumir quatro
+altitudes num só número sem dizer como.
+
+Compare com `mutate()` sobre a mesma tabela agrupada: a média é calculada
+dentro de cada serra, mas devolvida para cada linha.
+
+```{r}
+#| fig-width: 7
+iso_compose(
+  por_serra,
+  iso_mutate(por_serra, ctmax_desvio = ctmax - mean(ctmax, na.rm = TRUE)),
+  labels = "mutate()"
+)
+```
+
+::: {.callout-tip}
+## A regra de bolso
+
+- `summarise()`: **uma linha por grupo**.
+- `mutate()`: **uma linha por linha**, mesmo com a tabela agrupada.
+:::
+
+Os dois resultados lado a lado, saindo da mesma tabela:
+
+```{r}
+#| fig-width: 7
+iso_branch(
+  por_serra,
+  iso_mutate(por_serra, ctmax_desvio = ctmax - mean(ctmax, na.rm = TRUE)),
+  iso_summarize(por_serra, ctmax_med = mean(ctmax, na.rm = TRUE)),
+  labels = c("mutate()", "summarise()")
+)
+```
+
+## Por que `.groups = "drop"`
+
+Com dois agrupamentos, `summarise()` remove **só o último** e devolve a
+tabela ainda agrupada pelo primeiro. Os espaços entre os grupos que
+sobraram continuam no desenho:
+
+```{r}
+#| fig-width: 8
+por_serra_alt <- amostra |>
+  isotib() |>
+  iso_rows(by = c(serra, altitude), gap = 0.5) |>
+  iso_colour(by = serra, fill = cores_serra) |>
+  iso_labels(rows = FALSE)
+
+media <- iso_summarize(por_serra_alt, ctmax_med = mean(ctmax, na.rm = TRUE))
+
+iso_compose(
+  por_serra_alt,
+  media,
+  iso_summarize(media, ctmax_med = mean(ctmax_med)),
+  labels = c("summarise()", "summarise()")
+)
+```
+
+O segundo `summarise()` age **dentro de cada serra** sem que ninguém tenha
+escrito `group_by(serra)` de novo. Às vezes é isso que se quer; quase
+sempre é um erro silencioso. É por isso que o `aula-04.R` termina o resumo
+com `.groups = "drop"`:
+
+```{r}
+#| fig-width: 7
+iso_compose(
+  por_serra_alt,
+  iso_summarize(
+    por_serra_alt,
+    ctmax_med = mean(ctmax, na.rm = TRUE),
+    .groups = "drop"
+  ),
+  labels = "summarise(\n  ...,\n  .groups = \"drop\"\n)"
+)
+```
+
+Sem espaços no resultado: a tabela saiu desagrupada.
+
+## `count()` e o desenho amostral
+
+Agora com **todos** os 225 indivíduos. `count(serra, altitude)` é um
+`group_by()` + `summarise(n = n())`, e a tabela que ele devolve é pequena o
+bastante para desenhar. Para que o desenho mostre algo que os cubos
+cinzentos não mostram, cada altitude ganha a sua cor, do claro (baixada)
+ao escuro (topo):
+
+```{r}
+#| out-width: "40%"
+cores_alt <- setNames(
+  hcl.colors(6, "YlOrBr", rev = TRUE),
+  c(35, 550, 820, 1022, 1500, 1600)
+)
+
+desenho <- anuros |>
+  count(serra, altitude) |>
+  isotib() |>
+  iso_rows(by = serra, gap = 0.75) |>
+  iso_colour(by = serra, fill = cores_serra, cols = serra) |>
+  iso_colour(by = altitude, fill = cores_alt, cols = altitude) |>
+  iso_labels(rows = FALSE)
+
+desenho
+```
+
+```{r}
+anuros |> count(serra, altitude)
+```
+
+Seis cores de altitude, e **nenhuma aparece nos dois blocos**. Se altitude
+e serra fossem cruzadas, cada cor se repetiria na Mantiqueira e no Mar. É a confusão entre
+altitude e serra que volta na aula 06.
+
+## Bônus: formato longo para o `ggplot2`
+
+Na aula 05, `ctmin` e `ctmax` vão para eixos diferentes de um gráfico de
+dispersão, e a tabela larga serve. Mas para pôr as duas temperaturas **no
+mesmo eixo** — dois boxplots lado a lado por altitude, por exemplo — a tabela
+precisa ficar no formato longo: uma coluna com o nome da variável, outra com
+o valor. Cada valor mantém a sua cor quando muda de lugar:
+
+```{r}
+#| fig-width: 8
+largo <- amostra |>
+  slice_head(n = 3) |>
+  mutate(id = row_number()) |>
+  select(id, ctmin, ctmax) |>
+  isotib() |>
+  iso_highlight(cols = ctmin, fill = "#BFE3FF") |>
+  iso_highlight(cols = ctmax, fill = "#F2A0A0") |>
+  iso_labels(rows = FALSE)
+
+longo <- iso_pivot_longer(
+  largo, c(ctmin, ctmax),
+  names_to = "limite", values_to = "temp"
+)
+
+iso_compose(
+  largo,
+  longo,
+  iso_pivot_wider(longo, names_from = limite, values_from = temp),
+  labels = c("pivot_longer()", "pivot_wider()")
+)
+```
+
+Três linhas com dois valores cada viram seis linhas com um valor cada. A
+coluna `id` é repetida para que se saiba de qual indivíduo veio cada
+temperatura — e é ela que permite voltar ao formato largo.
+
+## Bônus: uma tabela dentro de cada célula
+
+Na aula 07, `split()` + `purrr::map()` ajustam um `lm()` por espécie. Há
+uma segunda forma de fazer a mesma coisa sem sair do data frame:
+`tidyr::nest()`. O desenho mostra o que ela faz: cada serra vira **uma linha**,
+e a célula `data` guarda a sub-tabela inteira daquela serra (a grade
+pequena na face do cubo). O losango marca uma célula que guarda um objeto
+que não é tabela — aqui, um `lm()`.
+
+```{r}
+#| fig-width: 9
+aninhado <- amostra |>
+  select(serra, ctmin, ctmax) |>
+  isotib() |>
+  iso_rows(by = serra, fill = cores_serra, cols = everything()) |>
+  iso_labels(rows = FALSE) |>
+  iso_nest()
+
+iso_compose(
+  amostra |>
+    select(serra, ctmin, ctmax) |>
+    isotib() |>
+    iso_rows(by = serra, fill = cores_serra, cols = everything()) |>
+    iso_labels(rows = FALSE),
+  aninhado,
+  iso_mutate(
+    aninhado,
+    modelo = purrr::map(data, \(d) lm(ctmax ~ ctmin, data = d))
+  ),
+  labels = c("nest()", "mutate(modelo =\n  map(data, lm))")
+)
+```
+
+## Para fazer com os seus dados
+
+1. Pegue **uma fatia pequena** da sua tabela: 5 a 10 linhas, 3 a 6 colunas.
+   Use `slice_sample()` ou `slice_head()` e `select()`.
+2. Escolha uma coluna para colorir com `iso_colour()` ou para agrupar com
+   `iso_rows()`.
+3. Troque o verbo do `dplyr` pela sua versão `iso_`: `iso_filter()`,
+   `iso_mutate()`, `iso_summarize()`, `iso_select()`, `iso_arrange()`.
+4. Ponha antes e depois lado a lado com `iso_compose()`.
+5. Para guardar o desenho num arquivo (slide, relatório, tese):
+   `iso_save(desenho, "figura.png", width = 6)`. A altura é calculada
+   sozinha.
+
+## Exercício
+
+a. Refaça o diagrama de `group_by() + summarise()` agrupando por `sexo` em
+   vez de `serra`. O que acontece com os indivíduos de sexo `NA`? Eles
+   somem, formam um grupo próprio ou entram em outro grupo?
+b. Desenhe `filter(altitude >= 1000)` com `.dropped = "ghost"`. Quantas
+   linhas sobram? Confira o número com `nrow()` no console.
+c. Desenhe a diferença entre `filter(!is.na(ctmax))` e `tidyr::drop_na()`
+   (dica: existe `iso_drop_na()`). Qual dos dois derruba mais linhas, e
+   por quê?
+
+---
+
+*O pacote `isotib` é de Kieran Healy; documentação e código em
+<https://github.com/kjhealy/isotib>. Volta para a
+[página da aula 04](index.qmd).*

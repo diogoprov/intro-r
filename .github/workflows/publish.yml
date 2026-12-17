@@ -57,6 +57,11 @@ jobs:
             pkgs <- c("rmarkdown", "knitr", "here", "dplyr", "tidyr", "ggplot2",
                       "broom", "purrr", "performance", "see", "learnr2")
             install.packages(pkgs)
+            # isotib: ainda fora do CRAN. Fixado num commit para que uma
+            # mudança de API no pacote não quebre o build sem aviso.
+            install.packages("pak")
+            pak::pak("kjhealy/isotib@dd893b20cc6d01854319e8169ff3249865e6b8cf")
+            pkgs <- c(pkgs, "isotib")
             faltando <- pkgs[!vapply(pkgs, requireNamespace, logical(1), quietly = TRUE)]
             if (length(faltando)) stop("Pacotes não instalados: ", toString(faltando))
           '
@@ -74,7 +79,8 @@ jobs:
           for f in \
             docs/aula-06-modelos-lineares/walkthrough-aula-06_files/figure-html/fig-checkmodel-1.png \
             docs/aula-06-modelos-lineares/walkthrough-aula-06_files/figure-html/fig-diag4-1.png \
-            docs/aula-06-modelos-lineares/walkthrough-aula-06_files/figure-html/fig-serras-1.png
+            docs/aula-06-modelos-lineares/walkthrough-aula-06_files/figure-html/fig-serras-1.png \
+            docs/aula-04-tidyverse/diagramas-isotib_files/figure-html/groupby-1.png
           do
             if [ ! -s "$f" ]; then
               echo "::error::figura ausente ou vazia: $f"
